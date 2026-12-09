@@ -1,223 +1,44 @@
-name: Build SkyLyrics Mod
+name: Build
 
 on:
-  workflow_dispatch:
-    inputs:
-      minecraft_version:
-        description: 'Minecraft version (for manifest)'
-        required: true
-        default: '1.26.70'
-      upload_artifact:
-        description: 'Upload .levipack as artifact'
-        required: false
-        default: true
-  release:
-    types: [published]
   push:
-    branches:
-      - master
-    tags:
-      - 'v*'
-
-permissions:
-  contents: write
-  actions: read
-
-env:
-  MOD_NAME: skylyrics
-  NDK_VERSION: r26d
-  ANDROID_API: 28
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
 
 jobs:
-  prepare-deps:
-    name: Prepare Dependencies
+  host-tests:
     runs-on: ubuntu-latest
-    outputs:
-      levi_headers_path: ${{ steps.clone_levi.outputs.headers_path }}
-      preloader_path: ${{ steps.preloader.outputs.preloader_path }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          lfs: true
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y nlohmann-json3-dev fonts-dejavu-core
+      - run: bash tests/run.sh
 
-      - name: Clone LeviLamina for headers
-        id: clone_levi
-        run: |
-          git clone --depth 1 https://github.com/LiteLDev/LeviLamina /tmp/LeviLamina
-          echo "headers_path=/tmp/LeviLamina" >> $GITHUB_OUTPUT
-
-      - name: Download libpreloader.so from release
-        id: preloader
-        run: |
-          gh release download --repo thevoidvo-lab/priv-gall --pattern "libpreloader.so" --clobber
-          if [ ! -f "libpreloader.so" ]; then
-            echo "ERROR: libpreloader.so not found in release assets!"
-            echo "Build it from LeviLauncher-Android and upload as release asset."
-            exit 1
-          fi
-          echo "preloader_path=$(pwd)/libpreloader.so" >> $GITHUB_OUTPUT
-
-  build-native:
-    name: Build Native Mod (ARM64)
+  android:
     runs-on: ubuntu-latest
-    needs: prepare-deps
+    needs: host-tests
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          lfs: true
-
-      - name: Setup Android NDK
-        uses: android-actions/setup-android@v3
-        with:
-          ndk-version: ${{ env.NDK_VERSION }}
-          accept-android-sdk-licenses: false
-
-      - name: Build native library
-        env:
-          LEVI_HEADERS: ${{ needs.prepare-deps.outputs.levi_headers_path }}
-          PRELOADER_LIB: ${{ needs.prepare-deps.outputs.preloader_path }}
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install NDK and Ninja
         run: |
-          chmod +x tools/build.sh
-          ./tools/build.sh "$ANDROID_NDK_HOME" "$PRELOADER_LIB" "$LEVI_HEADERS" ./build/output
-
-      - name: Verify build output
+          sdkmanager "platforms;android-28" "ndk;28.2.13676358"
+          sudo apt-get update
+          sudo apt-get install -y ninja-build
+      - name: Build .levipack (arm64-v8a)
         run: |
-          ls -la build/output/
-          file build/output/libskylyrics.so
-          readelf -h build/output/libskylyrics.so | grep Machine
-
-      - name: Upload native library
-        uses: actions/upload-artifact@v4
-        with:
-          name: libskylyrics-so
-          path: build/output/libskylyrics.so
-          retention-days: 30
-
-  package:
-    name: Package .levipack
-    runs-on: ubuntu-latest
-    needs: build-native
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download native library
-        uses: actions/download-artifact@v4
-        with:
-          name: libskylyrics-so
-          path: build/output/
-
-      - name: Package .levipack
-        run: |
-          python3 tools/package.py build/output/libskylyrics.so build/output/
-
-      - name: Verify package
-        run: |
-          ls -la build/output/
-          unzip -l build/output/skylyrics.levipack
-
-      - name: Upload .levipack
-        uses: actions/upload-artifact@v4
+          cmake -S . -B build-arm64-v8a -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_shared
+          cmake --build build-arm64-v8a --target levi_package
+      - uses: actions/upload-artifact@v4
         with:
           name: skylyrics-levipack
-          path: build/output/skylyrics.levipack
-          retention-days: 30
-
-      - name: Upload to Release (on tag push)
+          path: build-arm64-v8a/*.levipack
+      - name: Publish release asset
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: build/output/skylyrics.levipack
-          generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-  build-android:
-    name: Build Android AAR (Java/Kotlin)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
-
-      - name: Accept Android SDK Licenses
-        run: |
-          mkdir -p "${ANDROID_HOME}/licenses" || true
-          echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "${ANDROID_HOME}/licenses/android-sdk-license"
-          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "${ANDROID_HOME}/licenses/android-sdk-preview-license"
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: ${{ env.ANDROID_API }}
-          ndk-version: ${{ env.NDK_VERSION }}
-          accept-android-sdk-licenses: false
-          packages: |
-            platforms;android-${{ env.ANDROID_API }}
-            build-tools;34.0.0
-            platform-tools
-            ndk;${{ env.NDK_VERSION }}
-
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('build.gradle.kts') }}
-          restore-keys: gradle-
-
-      - name: Download Gradle wrapper JAR
-        run: |
-          curl -fL --retry 3 -o gradle/wrapper/gradle-wrapper.jar "https://github.com/gradle/gradle/raw/v8.5.0/gradle/wrapper/gradle-wrapper.jar"
-          chmod +x gradlew
-
-      - name: Build AAR
-        run: ./gradlew assembleRelease
-
-      - name: Upload AAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: skylyrics-aar
-          path: build/outputs/aar/
-          retention-days: 30
-
-  summary:
-    name: Build Summary
-    runs-on: ubuntu-latest
-    needs: [package, build-android]
-    if: always()
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts/
-
-      - name: Show summary
-        run: |
-          echo "## Build Summary"
-          echo ""
-          echo "| Artifact | Status | Size |"
-          echo "|----------|--------|------|"
-          find artifacts/ -type f | while read f; do
-            size=$(du -h "$f" | cut -f1)
-            echo "| $(basename "$f") | ✅ | $size |"
-          done
-          echo ""
-          echo "### Install Instructions"
-          echo "1. Download \`skylyrics.levipack\` from artifacts or release"
-          echo "2. Open LeviLauncher → Mods → Import"
-          echo "3. Select the \`.levipack\` file"
-          echo "4. Enable in Mod Menu"
+          files: build-arm64-v8a/*.levipack
