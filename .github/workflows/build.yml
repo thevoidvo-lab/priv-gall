@@ -147,6 +147,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/master' }}
+
       - name: Accept Android SDK Licenses
         run: |
           mkdir -p "${ANDROID_HOME}/licenses" || true
@@ -159,6 +164,11 @@ jobs:
           api-level: ${{ env.ANDROID_API }}
           ndk-version: ${{ env.NDK_VERSION }}
           accept-android-sdk-licenses: false
+          packages: |
+            platforms;android-${{ env.ANDROID_API }}
+            build-tools;34.0.0
+            platform-tools
+            ndk;${{ env.NDK_VERSION }}
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -169,10 +179,13 @@ jobs:
           key: gradle-${{ hashFiles('build.gradle.kts') }}
           restore-keys: gradle-
 
-      - name: Build AAR
+      - name: Download Gradle wrapper JAR
         run: |
+          curl -fL --retry 3 -o gradle/wrapper/gradle-wrapper.jar "https://github.com/gradle/gradle/raw/v8.5.0/gradle/wrapper/gradle-wrapper.jar"
           chmod +x gradlew
-          ./gradlew assembleRelease
+
+      - name: Build AAR
+        run: ./gradlew assembleRelease
 
       - name: Upload AAR
         uses: actions/upload-artifact@v4
