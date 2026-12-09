@@ -72,6 +72,7 @@ jobs:
         uses: android-actions/setup-android@v3
         with:
           ndk-version: ${{ env.NDK_VERSION }}
+          accept-android-sdk-licenses: false
 
       - name: Build native library
         env:
