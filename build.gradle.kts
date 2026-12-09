@@ -13,10 +13,11 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0"
-        
+
         externalNativeBuild {
             cmake {
-                arguments += "-DPRELOADER_LIBRARY=${preloaderLib}"
+                cppFlags "-std=c++20"
+                arguments += "-DLEVILAMINA_HEADERS=${leviHeadersDir}", "-DPRELOADER_LIBRARY=${preloaderLib}"
             }
         }
     }
@@ -30,7 +31,7 @@ android {
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_1_8
-        targetCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1.8
     }
 
     kotlinOptions {
@@ -57,7 +58,7 @@ dependencies {
     implementation("com.google.android.material:material:1.11.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.0")
-    
+
     // For media session access
     implementation("androidx.media:media:1.6.0")
 }
