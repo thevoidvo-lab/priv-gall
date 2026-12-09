@@ -23,6 +23,10 @@ jobs:
 
       - name: Install Android SDK
         run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build unzip curl
+          cmake --version || echo "cmake FAILED"
+          ninja --version || echo "ninja FAILED"
           SDK_DIR=$HOME/android-sdk
           mkdir -p "$SDK_DIR/cmdline-tools"
           curl -fL --retry 3 "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
@@ -36,8 +40,6 @@ jobs:
           echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "$SDK_DIR/licenses/android-sdk-license"
           echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_DIR/licenses/android-sdk-preview-license"
           $SDK_DIR/cmdline-tools/latest/bin/sdkmanager "platforms;android-28" "build-tools;34.0.0" "platform-tools" "ndk;28.2.13676358"
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
 
       - name: Diagnose SDK
         run: |
