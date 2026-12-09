@@ -21,27 +21,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: 28
-          ndk-version: 28.2.13676358
-          accept-android-sdk-licenses: false
-
-      - name: Install Build Dependencies
+      - name: Install Android NDK
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
-
+          sudo apt-get install -y cmake ninja-build unzip curl
+          cmake --version || echo "cmake FAILED"
+          ninja --version || echo "ninja FAILED"
+          
+          NDK_DIR=$HOME/android-ndk-r26d
+          if [ ! -d "$NDK_DIR" ]; then
+            curl -fL --retry 3 "https://dl.google.com/android/repository/android-ndk-r26d-linux.zip" -o /tmp/ndk.zip
+            unzip -q /tmp/ndk.zip -d $HOME
+          fi
+          echo "ANDROID_NDK_HOME=$NDK_DIR" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$NDK_DIR" >> $GITHUB_ENV
+          
       - name: Show NDK paths
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
           echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT"
-          ls -la "$ANDROID_NDK_HOME/" 2>&1 || echo "ANDROID_NDK_HOME not found"
-          ls -la "$ANDROID_NDK_ROOT/" 2>&1 || echo "ANDROID_NDK_ROOT not found"
-
+          ls -la "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" || echo "Toolchain NOT found"
+          
       - name: Build .levipack (arm64-v8a)
         run: |
           cmake -S . -B build-arm64-v8a -G Ninja \
