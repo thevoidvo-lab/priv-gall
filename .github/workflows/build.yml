@@ -146,18 +146,18 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          api-level: ${{ env.ANDROID_API }}
-          ndk-version: ${{ env.NDK_VERSION }}
-
       - name: Accept Android SDK Licenses
         run: |
           mkdir -p "${ANDROID_HOME}/licenses" || true
           echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "${ANDROID_HOME}/licenses/android-sdk-license"
           echo "84831b9409646a918e30573bab4c9c91346d8abd" > "${ANDROID_HOME}/licenses/android-sdk-preview-license"
-          echo "254c4f3d7b5e0c6a1f8d9e2b4a6c8e0f1a3d5b7c9" > "${ANDROID_HOME}/licenses/intel-android-extra-license"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: ${{ env.ANDROID_API }}
+          ndk-version: ${{ env.NDK_VERSION }}
+          accept-android-sdk-licenses: false
 
       - name: Cache Gradle
         uses: actions/cache@v4
