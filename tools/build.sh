@@ -4,7 +4,8 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.."; pwd)
 ndk=$(realpath "$1")
 preloader_lib=$(realpath "$2")
-out=$(realpath -m "$3")
+levi_headers=$(realpath "$3")
+out=$(realpath -m "$4")
 
 mkdir -p "$out"
 
@@ -18,7 +19,10 @@ cd "$root"
     -fvisibility=hidden -fvisibility-inlines-hidden \
     -Wall -Wextra -Wpedantic \
     -DANDROID -D__ANDROID__ \
+    -DMCNAPI= -DMCAPI= -DLL_API= \
     -Isrc -Isdk \
+    -I"$levi_headers/src/common/common" \
+    -I"$levi_headers/src/client/common" \
     src/native.cpp \
     src/lyrics_renderer.cpp \
     src/sky_renderer.cpp \

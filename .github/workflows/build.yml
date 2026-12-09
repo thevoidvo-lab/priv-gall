@@ -27,147 +27,62 @@ env:
   ANDROID_API: 28
 
 jobs:
-  prepare-lib:
-    name: Prepare libminecraftpe.so
+  prepare-deps:
+    name: Prepare Dependencies
     runs-on: ubuntu-latest
     outputs:
-      lib_path: ${{ steps.upload.outputs.artifact-url }}
+      levi_headers_path: ${{ steps.clone_levi.outputs.headers_path }}
+      preloader_path: ${{ steps.preloader.outputs.preloader_path }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          lfs: true
 
-      - name: Check for libminecraftpe.so in repo (Git LFS)
-        id: check_lfs
+      - name: Clone LeviLamina for headers
+        id: clone_levi
         run: |
-          if [ -f "libminecraftpe.so" ]; then
-            echo "found=true" >> $GITHUB_OUTPUT
-            echo "Using libminecraftpe.so from repo (Git LFS)"
-          else
-            echo "found=false" >> $GITHUB_OUTPUT
-            echo "libminecraftpe.so not in repo - will download from release"
-          fi
+          git clone --depth 1 https://github.com/LiteLDev/LeviLamina /tmp/LeviLamina
+          echo "headers_path=/tmp/LeviLamina" >> $GITHUB_OUTPUT
 
-      - name: Download libminecraftpe.so from release (if not in repo)
-        if: steps.check_lfs.outputs.found == 'false'
-        id: download_lib
+      - name: Download libpreloader.so from release
+        id: preloader
         run: |
-          # Download from latest release assets
-          gh release download --repo thevoidvo-lab/priv-gall --pattern "libminecraftpe.so" --clobber
-          if [ ! -f "libminecraftpe.so" ]; then
-            echo "ERROR: libminecraftpe.so not found in release assets!"
-            echo "Please upload libminecraftpe.so (1.26.70) as a release asset."
+          gh release download --repo thevoidvo-lab/priv-gall --pattern "libpreloader.so" --clobber
+          if [ ! -f "libpreloader.so" ]; then
+            echo "ERROR: libpreloader.so not found in release assets!"
+            echo "Build it from LeviLauncher-Android and upload as release asset."
             exit 1
           fi
-
-      - name: Upload libminecraftpe.so as workflow artifact
-        id: upload
-        uses: actions/upload-artifact@v4
-        with:
-          name: libminecraftpe-so
-          path: libminecraftpe.so
-          retention-days: 30
-
-  generate-signatures:
-    name: Generate Engine Signatures
-    runs-on: ubuntu-latest
-    needs: prepare-lib
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Download libminecraftpe.so artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: libminecraftpe-so
-          path: .
-
-      - name: Install Python dependencies
-        run: |
-          pip install numpy elftools
-
-      - name: Generate signatures
-        id: gen_sigs
-        run: |
-          python3 tools/generate_signatures_1_26_70.py libminecraftpe.so
-          echo "signatures_generated=true" >> $GITHUB_OUTPUT
-
-      - name: Verify signatures file
-        run: |
-          if grep -q 'RVA=UNKNOWN' src/engine_signatures.hpp; then
-            echo "WARNING: Some signatures have UNKNOWN RVA - fill them in manually!"
-            grep 'RVA=UNKNOWN' src/engine_signatures.hpp
-          else
-            echo "All signatures have RVAs"
-          fi
-          cat src/engine_signatures.hpp
-
-      - name: Upload generated signatures
-        uses: actions/upload-artifact@v4
-        with:
-          name: engine-signatures
-          path: src/engine_signatures.hpp
-          retention-days: 30
+          echo "preloader_path=$(pwd)/libpreloader.so" >> $GITHUB_OUTPUT
 
   build-native:
     name: Build Native Mod (ARM64)
     runs-on: ubuntu-latest
-    needs: [prepare-lib, generate-signatures]
+    needs: prepare-deps
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Download libminecraftpe.so
-        uses: actions/download-artifact@v4
         with:
-          name: libminecraftpe-so
-          path: .
-
-      - name: Download generated signatures
-        uses: actions/download-artifact@v4
-        with:
-          name: engine-signatures
-          path: src/
+          lfs: true
 
       - name: Setup Android NDK
         uses: android-actions/setup-android@v3
         with:
           ndk-version: ${{ env.NDK_VERSION }}
 
-      - name: Download Preloader Library
-        id: preloader
-        run: |
-          # Preloader must be built from LeviLauncher-Android
-          # Option 1: Download from release
-          gh release download --repo thevoidvo-lab/priv-gall --pattern "libpreloader.so" --clobber
-          
-          # Option 2: If not in release, build it (requires LeviLauncher-Android repo)
-          if [ ! -f "libpreloader.so" ]; then
-            echo "Building preloader from LeviLauncher-Android..."
-            git clone --depth 1 https://github.com/LiteLDev/LeviLauncher-Android /tmp/LeviLauncher-Android
-            cd /tmp/LeviLauncher-Android/app/src/main/cpp/preloader
-            # Build using their build system
-            # This is a placeholder - adapt to their actual build
-          fi
-          
-          if [ ! -f "libpreloader.so" ]; then
-            echo "ERROR: libpreloader.so not found!"
-            echo "Build it from LeviLauncher-Android and upload as release asset."
-            exit 1
-          fi
-          echo "preloader_path=$(pwd)/libpreloader.so" >> $GITHUB_OUTPUT
-
       - name: Build native library
         env:
-          PRELOADER_LIB: ${{ steps.preloader.outputs.preloader_path }}
+          LEVI_HEADERS: ${{ needs.prepare-deps.outputs.levi_headers_path }}
+          PRELOADER_LIB: ${{ needs.prepare-deps.outputs.preloader_path }}
         run: |
           chmod +x tools/build.sh
-          ./tools/build.sh "$ANDROID_NDK_HOME" "$PRELOADER_LIB" ./build/output
+          ./tools/build.sh "$ANDROID_NDK_HOME" "$PRELOADER_LIB" "$LEVI_HEADERS" ./build/output
 
       - name: Verify build output
         run: |
           ls -la build/output/
           file build/output/libskylyrics.so
-          # Check it's ARM64
           readelf -h build/output/libskylyrics.so | grep Machine
 
       - name: Upload native library
@@ -279,7 +194,7 @@ jobs:
           done
           echo ""
           echo "### Install Instructions"
-          echo "1. Download `skylyrics.levipack` from artifacts or release"
+          echo "1. Download \`skylyrics.levipack\` from artifacts or release"
           echo "2. Open LeviLauncher → Mods → Import"
-          echo "3. Select the `.levipack` file"
+          echo "3. Select the \`.levipack\` file"
           echo "4. Enable in Mod Menu"
