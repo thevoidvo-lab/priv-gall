@@ -1,0 +1,44 @@
+name: Upload Required Libraries
+
+on:
+  workflow_dispatch:
+    inputs:
+      libminecraftpe_path:
+        description: 'Path to libminecraftpe.so (local path on runner)'
+        required: true
+      libpreloader_path:
+        description: 'Path to libpreloader.so (local path on runner)'
+        required: true
+      release_tag:
+        description: 'Release tag (e.g., libs-1.26.70)'
+        required: true
+        default: 'libs-1.26.70'
+
+permissions:
+  contents: write
+
+jobs:
+  upload:
+    name: Upload libs to Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release_tag }}
+          name: "Required Libraries for SkyLyrics ${{ github.event.inputs.release_tag }}"
+          body: |
+            Pre-built libraries for SkyLyrics mod building.
+            
+            - `libminecraftpe.so` - Minecraft 1.26.70 (ARM64)
+            - `libpreloader.so` - LeviLauncher Preloader (ARM64)
+          files: |
+            ${{ github.event.inputs.libminecraftpe_path }}
+            ${{ github.event.inputs.libpreloader_path }}
+          draft: false
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

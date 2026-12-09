@@ -127,7 +127,7 @@ def main():
         print("Usage: python3 generate_signatures_1_26_70.py /path/to/libminecraftpe.so")
         sys.exit(1)
     
-    lib_path = sys.argv[1]
+    lib_path = sys.argv[1] if len(sys.argv) > 1 else "libminecraftpe.so"
     ROOT = pathlib.Path(__file__).resolve().parents[1]
     
     print(f"Analyzing: {lib_path}")
