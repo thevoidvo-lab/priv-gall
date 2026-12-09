@@ -21,47 +21,32 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Android SDK
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 28
+          ndk-version: 28.2.13676358
+          accept-android-sdk-licenses: false
+
+      - name: Install Build Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build unzip curl
-          cmake --version || echo "cmake FAILED"
-          ninja --version || echo "ninja FAILED"
-          SDK_DIR=$HOME/android-sdk
-          mkdir -p "$SDK_DIR/cmdline-tools"
-          curl -fL --retry 3 "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o /tmp/cmdline-tools.zip
-          unzip -q /tmp/cmdline-tools.zip -d "$SDK_DIR/cmdline-tools/"
-          mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-          echo "ANDROID_HOME=$SDK_DIR" >> $GITHUB_ENV
-          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> $GITHUB_ENV
-          echo "$SDK_DIR/cmdline-tools/latest/bin" >> $GITHUB_PATH
-          echo "$SDK_DIR/platform-tools" >> $GITHUB_PATH
-          mkdir -p "$SDK_DIR/licenses"
-          echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "$SDK_DIR/licenses/android-sdk-license"
-          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "$SDK_DIR/licenses/android-sdk-preview-license"
-          $SDK_DIR/cmdline-tools/latest/bin/sdkmanager "platforms;android-28" "build-tools;34.0.0" "platform-tools" "ndk;28.2.13676358"
+          sudo apt-get install -y cmake ninja-build
 
-      - name: Diagnose SDK
+      - name: Show NDK paths
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          ls -la "$ANDROID_HOME/ndk/" 2>&1 || echo "No ndk dir"
-          which cmake || echo "cmake not found"
-          cmake --version || true
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT"
+          ls -la "$ANDROID_NDK_HOME/" 2>&1 || echo "ANDROID_NDK_HOME not found"
+          ls -la "$ANDROID_NDK_ROOT/" 2>&1 || echo "ANDROID_NDK_ROOT not found"
 
       - name: Build .levipack (arm64-v8a)
         run: |
-          set -x
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          which cmake || echo "cmake NOT in PATH"
-          cmake --version || echo "cmake NOT FOUND"
-          ls -la "$ANDROID_HOME/"
-          ls -la "$ANDROID_HOME/ndk/" 2>&1 || echo "No ndk dir"
-          find "$ANDROID_HOME/ndk" -name "android.toolchain.cmake" 2>/dev/null || echo "No toolchain found anywhere"
           cmake -S . -B build-arm64-v8a -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
             -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_shared
           cmake --build build-arm64-v8a --target levi_package --verbose
       - uses: actions/upload-artifact@v4
