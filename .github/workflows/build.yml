@@ -20,12 +20,31 @@ jobs:
     needs: host-tests
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses
+        run: |
+          mkdir -p "${ANDROID_HOME}/licenses" || true
+          echo "d56f5187479451eabf01fb78af6dfcb131a6481e" > "${ANDROID_HOME}/licenses/android-sdk-license"
+          echo "84831b9409646a918e30573bab4c9c91346d8abd" > "${ANDROID_HOME}/licenses/android-sdk-preview-license"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          api-level: 28
+          ndk-version: 28.2.13676358
+          accept-android-sdk-licenses: false
+          packages: |
+            platforms;android-28
+            build-tools;34.0.0
+            platform-tools
+            ndk;28.2.13676358
+
       - name: Install NDK and Ninja
         run: |
           sdkmanager "platforms;android-28" "ndk;28.2.13676358"
           sudo apt-get update
           sudo apt-get install -y ninja-build
+
       - name: Build .levipack (arm64-v8a)
         run: |
           cmake -S . -B build-arm64-v8a -G Ninja \
