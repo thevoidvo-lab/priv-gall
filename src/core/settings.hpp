@@ -23,7 +23,7 @@ inline Store loadStore(std::filesystem::path const& file) {
   s.color = j.value("color", s.color); s.litColor = j.value("litColor", s.litColor);
   s.fadeSec = std::clamp(j.value("fadeSec", s.fadeSec), 0.f, 2.f);
   s.panelAlpha = std::clamp(j.value("panelAlpha", s.panelAlpha), 0, 255);
-  s.showTitle = j.value("showTitle", s.showTitle); s.fontFile = j.value("fontFile", s.fontFile);
+  s.showTitle = j.value("showTitle", s.showTitle); s.useCompanion = j.value("useCompanion", s.useCompanion); s.fontFile = j.value("fontFile", s.fontFile);
   if (j.contains("providers") && j["providers"].is_object()) {
     auto const& pj = j["providers"]; auto& pc = st.prov;
     auto get = [&](char const* k, std::string& dst) { if (pj.contains(k) && pj[k].is_string()) dst = pj[k].get<std::string>(); };
@@ -40,7 +40,7 @@ inline bool saveStore(std::filesystem::path const& file, Store const& st) {
   nlohmann::json j; auto const& s = st.s;
   j["enabled"] = s.enabled; j["layout"] = s.layout; j["fontSize"] = s.fontSize; j["anchorY"] = s.anchorY;
   j["color"] = s.color; j["litColor"] = s.litColor; j["fadeSec"] = s.fadeSec; j["panelAlpha"] = s.panelAlpha;
-  j["showTitle"] = s.showTitle; j["fontFile"] = s.fontFile; j["offsets"] = st.offsets;
+  j["showTitle"] = s.showTitle; j["useCompanion"] = s.useCompanion; j["fontFile"] = s.fontFile; j["offsets"] = st.offsets;
   auto const& pc = st.prov;
   j["providers"] = {{"order", pc.order}, {"lrclibUrl", pc.lrclibUrl}, {"kpoeUrl", pc.kpoeUrl}, {"kpoeSources", pc.kpoeSources},
                     {"paxSearchUrl", pc.paxSearchUrl}, {"paxLyricsUrl", pc.paxLyricsUrl}, {"customUrl", pc.customUrl},

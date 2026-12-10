@@ -13,6 +13,7 @@
 #include "core/settings.hpp"
 #include "core/ttf.hpp"
 #include "mod/NowPlayingFile.hpp"
+#include "mod/NowPlayingSocket.hpp"
 
 namespace sky {
 class Research3D;
@@ -57,6 +58,9 @@ class SkyLyricsMod {
 
   TtfMetrics mTtf; std::string mFontId;
   std::unique_ptr<NowPlayingFile> mNowPlaying;
+  NowPlayingSocket mCompanion;
+  std::chrono::steady_clock::time_point mCompanionSeen{};   // last message from the companion app
+  void applyNowPlaying(NowPlaying const& np, bool fromCompanion);
   std::chrono::steady_clock::time_point mLastPoll{};
 
   std::thread mTick; std::atomic<bool> mStop{false};

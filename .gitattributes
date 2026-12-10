@@ -1,4 +1,0 @@
-# Git LFS for large binary files
-libminecraftpe.so filter=lfs diff=lfs merge=lfs -text
-libpreloader.so filter=lfs diff=lfs merge=lfs -text
-*.levipack filter=lfs diff=lfs merge=lfs -text

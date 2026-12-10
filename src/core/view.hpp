@@ -30,6 +30,7 @@ struct Settings {
   float fadeSec{0.35f};
   int panelAlpha{0};           // 0..255 background behind the block
   bool showTitle{true};
+  bool useCompanion{true};     // follow the SkyLyrics Companion app on 127.0.0.1:43817
   std::string fontFile;        // file name inside resources/fonts (optional)
 };
 struct Measure { virtual ~Measure() = default; virtual float width(std::string_view s, float size) const = 0; };

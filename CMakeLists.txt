@@ -52,6 +52,7 @@ add_library(${MOD_LIBRARY_NAME} SHARED
     src/main.cpp
     src/mod/SkyLyricsMod.cpp
     src/mod/NowPlayingFile.cpp
+    src/mod/NowPlayingSocket.cpp
     src/platform/http_android.cpp
     src/research/Research3D.cpp
 )

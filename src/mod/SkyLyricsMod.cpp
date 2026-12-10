@@ -75,6 +75,7 @@ void SkyLyricsMod::registerUi() {
   b.config("fade", "Line fade (s)", mm::ConfigType::SliderFloat, std::to_string(s.fadeSec), "0", "1.5");
   b.config("panel", "Background darkness", mm::ConfigType::SliderInt, std::to_string(s.panelAlpha), "0", "255");
   b.config("showTitle", "Show song name", mm::ConfigType::Toggle, s.showTitle ? "true" : "false");
+  b.config("companion", "Follow SkyLyrics Companion app", mm::ConfigType::Toggle, s.useCompanion ? "true" : "false");
   b.config("timing", "Timing offset for this song (s)", mm::ConfigType::SliderFloat, std::to_string(mSongOffset), "-5", "5");
   // ---- API / providers (everything user-editable: public lyrics APIs change often) ----
   auto const& pc = mStore.prov;
@@ -143,6 +144,7 @@ void SkyLyricsMod::onConfig(std::string_view key, std::string_view v) {
     else if (key == "fade") s.fadeSec = std::clamp(toFloat(v, s.fadeSec), 0.f, 2.f);
     else if (key == "panel") s.panelAlpha = std::clamp(toInt(v, s.panelAlpha), 0, 255);
     else if (key == "showTitle") s.showTitle = v == "true" || v == "1";
+    else if (key == "companion") s.useCompanion = v == "true" || v == "1";
     else if (key == "providers") mStore.prov.order = std::string(v);
     else if (key == "kpoeUrl") mStore.prov.kpoeUrl = std::string(v);
     else if (key == "kpoeSources") mStore.prov.kpoeSources = std::string(v);
@@ -176,7 +178,11 @@ void SkyLyricsMod::applyResult(uint64_t gen, std::optional<Lyrics> ly, Status st
   std::lock_guard l(mMutex);
   if (gen != mGen) return;   // a newer search superseded this one
   mStatus = st; mStatusMsg = std::move(msg);
-  if (ly) { mLyrics = std::move(*ly); mDuration = duration; mClock.seek(0); mClock.play(); }
+  if (ly) {
+    mLyrics = std::move(*ly); mDuration = duration;
+    bool companionFresh = mStore.s.useCompanion && std::chrono::steady_clock::now() - mCompanionSeen < std::chrono::seconds(3);
+    if (!companionFresh) { mClock.seek(0); mClock.play(); }   // manual mode: starts now, "0:00" re-syncs
+  }
 }
 
 void SkyLyricsMod::startFetch() {
@@ -219,25 +225,32 @@ std::string SkyLyricsMod::statusText() const {
   }
 }
 
+void SkyLyricsMod::applyNowPlaying(NowPlaying const& np, bool fromCompanion) {
+  bool newSong = false;
+  {
+    std::lock_guard l(mMutex);
+    if (fromCompanion) mCompanionSeen = std::chrono::steady_clock::now();
+    if (!np.title.empty() && (np.title != mTitle || np.artist != mArtist)) { mTitle = np.title; mArtist = np.artist; newSong = true; }
+    if (np.duration > 0) mDuration = np.duration;
+    if (np.hasPosition && (newSong || std::fabs(mClock.position() - np.position) > 0.5)) mClock.seek(np.position);
+    if (np.playing) mClock.play(); else mClock.pause();
+  }
+  if (newSong) startFetch();
+}
+
 void SkyLyricsMod::tickLoop() {
   using namespace std::chrono;
   while (!mStop) {
     std::this_thread::sleep_for(milliseconds(33));
     auto now = steady_clock::now();
-    // companion bridge (every 500 ms)
+    // companion app (socket, polled every tick; non-blocking) and file bridge (every 500 ms)
+    {
+      bool useCompanion; { std::lock_guard l(mMutex); useCompanion = mStore.s.useCompanion; }
+      if (useCompanion) { if (auto np = mCompanion.poll()) applyNowPlaying(*np, true); } else if (mCompanion.connected()) mCompanion.close();
+    }
     if (mNowPlaying && now - mLastPoll > milliseconds(500)) {
       mLastPoll = now;
-      if (auto np = mNowPlaying->poll()) {
-        bool newSong = false;
-        {
-          std::lock_guard l(mMutex);
-          if (!np->title.empty() && (np->title != mTitle || np->artist != mArtist)) { mTitle = np->title; mArtist = np->artist; newSong = true; }
-          if (np->duration > 0) mDuration = np->duration;
-          if (np->hasPosition && (newSong || std::fabs(mClock.position() - np->position) > 0.5)) mClock.seek(np->position);
-          if (np->playing) mClock.play(); else mClock.pause();
-        }
-        if (newSong) startFetch();
-      }
+      if (auto np = mNowPlaying->poll()) applyNowPlaying(*np, false);
     }
     bool doFetch = false;
     {
