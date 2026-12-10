@@ -54,6 +54,7 @@ SimpleNote3D's 28 engine addresses are pinned to Minecraft 1.26.66.1. For **1.26
 | tool | result |
 |---|---|
 | `tools/port_signatures.py` | located 17/28 functions in the 1.26.70 `libminecraftpe.so` (9 exact, 8 weaker prefix matches) and generated `src/research/sigs_1_26_70.hpp`. **`renderLevel` (the 3D hook), `fontHandle`, `cameraActor`, `matrixPop`, ... are unresolved.** |
+| `tools/find_vtables.py` | Bedrock has **no RTTI names** for most classes (confirmed: `14ClientInstance` is not in the binary), so RTTI vtable lookup returns 0 slots. This tool finds vtables from the ELF relocations instead: which vtable holds a function and at which slot, or `--dump <vtable rva>`. |
 | `tools/find_string_xrefs.py` | finds code that references a string. First lead: both `name_tag_depth_tested_with_backface` and `name_text_depth_tested_with_backface` are used by the function near `0xA27927C`. |
 | in-game *Run signature audit* | resolves every table entry through the launcher's scanner and compares with the offline RVA; also prints the running build id. |
 | in-game *Dump vtable* | writes RVAs of vtable slots by RTTI name (e.g. `14ClientInstance`, `4Font`) to `data/research_vtable_<name>.txt`, to diff slot numbers against the old build. |
